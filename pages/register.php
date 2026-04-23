@@ -3,9 +3,11 @@ require_once __DIR__ . '/../config/config.php';
 
 $_SESSION['oauth_action'] = 'register';
 $googleRegisterUrl = $client->createAuthUrl();
-$error = null;
-$isGoogleRegister = isset($_GET['google']) && $_GET['google'] === '1' && isset($_SESSION['google_user']);
-$googleUser = $_SESSION['google_user'] ?? null;
+$error = $_SESSION['oauth_error'] ?? null;
+unset($_SESSION['oauth_error']);
+
+$isGooglePrefill = isset($_SESSION['google_prefill']);
+$googlePrefill = $_SESSION['google_prefill'] ?? null;
 
 // Handle standard registration via cURL to API
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['google_register'])) {
@@ -53,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['google_register'])) 
 
 // Handle Google registration completion via cURL to API
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
-    if (!$googleUser) {
+    if (!$googlePrefill) {
         $error = 'Google registration session expired. Please try again.';
     } else {
         // Call RegisterController API via cURL
@@ -61,10 +63,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
-            'first_name' => trim($googleUser['first_name']),
-            'last_name' => trim($googleUser['last_name']),
-            'email_address' => trim($googleUser['email_address']),
-            'image_url' => $googleUser['image_url'],
+            'first_name' => trim($googlePrefill['first_name']),
+            'last_name' => trim($googlePrefill['last_name']),
+            'email_address' => trim($googlePrefill['email_address']),
+            'image_url' => $googlePrefill['image_url'],
             'password' => null,
             'contact_number' => $_POST['contact_number'] ?? null,
             'nickname' => $_POST['nickname'] ?? null,
@@ -83,8 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
 
         if ($httpCode === 201 && isset($result['status']) && $result['status'] === 'success') {
             $_SESSION['user_id'] = $result['user']['id'];
-            $_SESSION['user_name'] = $googleUser['first_name'] . ' ' . $googleUser['last_name'];
-            unset($_SESSION['google_user']);
+            $_SESSION['user_name'] = $googlePrefill['first_name'] . ' ' . $googlePrefill['last_name'];
+            unset($_SESSION['google_prefill']);
             header('Location: index.php?page=dashboard');
             exit;
         } else {
@@ -114,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
                 </div>
             <?php endif; ?>
 
-            <?php if (!$isGoogleRegister): ?>
+            <?php if (!$isGooglePrefill): ?>
                 <div style="margin-bottom: 1.5rem; text-align: center;">
                     <a href="<?php echo htmlspecialchars($googleRegisterUrl); ?>" class="btn btn-secondary btn-full" style="display: flex; justify-content: center; align-items: center; gap: 10px; text-decoration: none;">
                         <svg width="18" height="18" viewBox="0 0 24 24">
@@ -133,29 +135,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
                 </div>
             <?php endif; ?>
 
-            <form method="POST" action="index.php?page=register<?php echo $isGoogleRegister ? '&google=1' : ''; ?>">
-                <?php if ($isGoogleRegister && $googleUser): ?>
+            <form method="POST" action="index.php?page=register<?php echo $isGooglePrefill ? '&google=1' : ''; ?>">
+                <?php if ($isGooglePrefill && $googlePrefill): ?>
                     <input type="hidden" name="google_register" value="1">
 
                     <div class="form-group">
                         <label class="form-label">First Name</label>
-                        <input type="text" class="form-input" readonly value="<?php echo htmlspecialchars($googleUser['first_name']); ?>">
+                        <input type="text" class="form-input" readonly value="<?php echo htmlspecialchars($googlePrefill['first_name']); ?>">
                     </div>
 
                     <div class="form-group">
                         <label class="form-label">Last Name</label>
-                        <input type="text" class="form-input" readonly value="<?php echo htmlspecialchars($googleUser['last_name']); ?>">
+                        <input type="text" class="form-input" readonly value="<?php echo htmlspecialchars($googlePrefill['last_name']); ?>">
                     </div>
 
                     <div class="form-group">
                         <label class="form-label">Email Address</label>
-                        <input type="email" class="form-input" readonly value="<?php echo htmlspecialchars($googleUser['email_address']); ?>">
+                        <input type="email" class="form-input" readonly value="<?php echo htmlspecialchars($googlePrefill['email_address']); ?>">
                     </div>
 
-                    <?php if (!empty($googleUser['image_url'])): ?>
+                    <?php if (!empty($googlePrefill['image_url'])): ?>
                         <div class="form-group">
                             <label class="form-label">Google Profile Image</label>
-                            <img src="<?php echo htmlspecialchars($googleUser['image_url']); ?>" alt="Profile" style="max-width: 100px; max-height: 100px; border-radius: 6px;">
+                            <img src="<?php echo htmlspecialchars($googlePrefill['image_url']); ?>" alt="Profile" style="max-width: 100px; max-height: 100px; border-radius: 6px;">
                         </div>
                     <?php endif; ?>
                 <?php else: ?>
@@ -214,7 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
                     <textarea id="address" name="address" class="form-input" rows="3"><?php echo htmlspecialchars($_POST['address'] ?? ''); ?></textarea>
                 </div>
 
-                <button type="submit" class="btn btn-primary btn-full"><?php echo $isGoogleRegister ? 'Complete Google Registration' : 'Sign Up'; ?></button>
+                <button type="submit" class="btn btn-primary btn-full"><?php echo $isGooglePrefill ? 'Complete Google Registration' : 'Sign Up'; ?></button>
             </form>
 
             <p style="text-align: center; margin-top: 1.5rem; font-size: 0.9rem;">
