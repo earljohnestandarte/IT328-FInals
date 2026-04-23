@@ -1,17 +1,54 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
+
+$_SESSION['oauth_action'] = 'login';
 $authClient = $client->createAuthUrl();
+$error = null;
+
+// Handle form submission via cURL to API
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email_address'])) {
+    $email = trim($_POST['email_address']);
+    $password = $_POST['password'] ?? '';
+
+    if (empty($email) || empty($password)) {
+        $error = 'Email and password are required.';
+    } else {
+        // Call LoginController API via cURL
+        $ch = curl_init('http://localhost/IT328/OAuth/api/controllers/LoginController.php');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+            'email_address' => $email,
+            'password' => $password
+        ]));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+
+        $result = json_decode($response, true);
+
+        if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'success') {
+            // Store user in session and redirect
+            $_SESSION['user_id'] = $result['user']['id'];
+            $_SESSION['user_name'] = $result['user']['first_name'] . ' ' . $result['user']['last_name'];
+            header('Location: index.php?page=dashboard');
+            exit;
+        } else {
+            $error = $result['message'] ?? 'Login failed. Please try again.';
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - PHP Authentication App</title>
     <link rel="stylesheet" href="./assets/css/styles.css">
 </head>
-
 <body>
     <div class="container">
         <div class="card card-centered">
@@ -32,8 +69,7 @@ $authClient = $client->createAuthUrl();
             <form method="POST" action="index.php?page=login">
                 <div class="form-group">
                     <label for="email_address" class="form-label">Email Address</label>
-                    <input type="email" id="email_address" name="email_address" class="form-input" required
-                        value="<?php echo htmlspecialchars($_POST['email_address'] ?? ''); ?>">
+                    <input type="email" id="email_address" name="email_address" class="form-input" required value="<?php echo htmlspecialchars($_POST['email_address'] ?? ''); ?>">
                 </div>
 
                 <div class="form-group">
@@ -66,5 +102,4 @@ $authClient = $client->createAuthUrl();
 
     <script src="./assets/js/app.js"></script>
 </body>
-
 </html>

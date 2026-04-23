@@ -1,10 +1,96 @@
 <?php
-$googleUser = $_SESSION['google_user'] ?? null;
-$isGoogleRegister = $isGoogleRegister ?? false;
+require_once __DIR__ . '/../config/config.php';
 
-if (!$isGoogleRegister) {
-    require_once __DIR__ . '/../config/config.php';
-    $googleRegisterUrl = $client->createAuthUrl();
+$_SESSION['oauth_action'] = 'register';
+$googleRegisterUrl = $client->createAuthUrl();
+$error = null;
+$isGoogleRegister = isset($_GET['google']) && $_GET['google'] === '1' && isset($_SESSION['google_user']);
+$googleUser = $_SESSION['google_user'] ?? null;
+
+// Handle standard registration via cURL to API
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['google_register'])) {
+    $requiredFields = ['first_name', 'last_name', 'email_address', 'password'];
+    foreach ($requiredFields as $field) {
+        if (empty($_POST[$field])) {
+            $error = ucfirst(str_replace('_', ' ', $field)) . ' is required.';
+            break;
+        }
+    }
+
+    if (!$error) {
+        // Call RegisterController API via cURL
+        $ch = curl_init('http://localhost/IT328/OAuth/api/controllers/RegisterController.php');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+            'first_name' => trim($_POST['first_name']),
+            'last_name' => trim($_POST['last_name']),
+            'email_address' => trim($_POST['email_address']),
+            'password' => $_POST['password'],
+            'contact_number' => $_POST['contact_number'] ?? null,
+            'nickname' => $_POST['nickname'] ?? null,
+            'sex' => $_POST['sex'] ?? null,
+            'birth_date' => !empty($_POST['birth_date']) ? $_POST['birth_date'] : null,
+            'birth_place' => $_POST['birth_place'] ?? null,
+            'address' => $_POST['address'] ?? null,
+            'image_url' => null
+        ]));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+        $result = json_decode($response, true);
+
+        if ($httpCode === 201 && isset($result['status']) && $result['status'] === 'success') {
+            header('Location: index.php?page=login&status=success');
+            exit;
+        } else {
+            $error = $result['message'] ?? 'Registration failed. Please try again.';
+        }
+    }
+}
+
+// Handle Google registration completion via cURL to API
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
+    if (!$googleUser) {
+        $error = 'Google registration session expired. Please try again.';
+    } else {
+        // Call RegisterController API via cURL
+        $ch = curl_init('http://localhost/IT328/OAuth/api/controllers/RegisterController.php');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+            'first_name' => trim($googleUser['first_name']),
+            'last_name' => trim($googleUser['last_name']),
+            'email_address' => trim($googleUser['email_address']),
+            'image_url' => $googleUser['image_url'],
+            'password' => null,
+            'contact_number' => $_POST['contact_number'] ?? null,
+            'nickname' => $_POST['nickname'] ?? null,
+            'sex' => $_POST['sex'] ?? null,
+            'birth_date' => !empty($_POST['birth_date']) ? $_POST['birth_date'] : null,
+            'birth_place' => $_POST['birth_place'] ?? null,
+            'address' => $_POST['address'] ?? null
+        ]));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        $result = json_decode($response, true);
+
+        if ($httpCode === 201 && isset($result['status']) && $result['status'] === 'success') {
+            $_SESSION['user_id'] = $result['user']['id'];
+            $_SESSION['user_name'] = $googleUser['first_name'] . ' ' . $googleUser['last_name'];
+            unset($_SESSION['google_user']);
+            header('Location: index.php?page=dashboard');
+            exit;
+        } else {
+            $error = $result['message'] ?? 'Registration failed. Please try again.';
+        }
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -20,9 +106,7 @@ if (!$isGoogleRegister) {
 <body>
     <div class="container">
         <div class="card card-centered">
-            <h1 style="text-align: center; margin-bottom: 2rem; font-size: 2rem; font-weight: 600;">
-                <?php echo $isGoogleRegister ? 'Complete Registration' : 'Create Account'; ?>
-            </h1>
+            <h1 style="text-align: center; margin-bottom: 2rem; font-size: 2rem; font-weight: 600;">Create Account</h1>
 
             <?php if (isset($error)): ?>
                 <div style="color: #dc2626; background-color: #fee2e2; padding: 1rem; border-radius: 6px; margin-bottom: 1.5rem; text-align: center; border: 1px solid #f87171;">
@@ -30,62 +114,69 @@ if (!$isGoogleRegister) {
                 </div>
             <?php endif; ?>
 
-            <?php if ($isGoogleRegister): ?>
-                <div style="margin-bottom: 1.5rem; color: #4b5563; text-align: center; font-size: 0.95rem;">
-                    <strong>Google data found.</strong> Please complete the remaining information below.
+            <?php if (!$isGoogleRegister): ?>
+                <div style="margin-bottom: 1.5rem; text-align: center;">
+                    <a href="<?php echo htmlspecialchars($googleRegisterUrl); ?>" class="btn btn-secondary btn-full" style="display: flex; justify-content: center; align-items: center; gap: 10px; text-decoration: none;">
+                        <svg width="18" height="18" viewBox="0 0 24 24">
+                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                        </svg>
+                        Continue with Google
+                    </a>
+                </div>
+                <div class="divider"><span>OR</span></div>
+            <?php else: ?>
+                <div style="margin-bottom: 1.5rem; color: #059669; background-color: #d1fae5; padding: 0.75rem; border-radius: 6px; text-align: center; border: 1px solid #6ee7b7; font-size: 0.9rem;">
+                    <strong>Google data found.</strong> Please complete the remaining fields.
                 </div>
             <?php endif; ?>
 
             <form method="POST" action="index.php?page=register<?php echo $isGoogleRegister ? '&google=1' : ''; ?>">
-
                 <?php if ($isGoogleRegister && $googleUser): ?>
                     <input type="hidden" name="google_register" value="1">
 
+                    <div class="form-group">
+                        <label class="form-label">First Name</label>
+                        <input type="text" class="form-input" readonly value="<?php echo htmlspecialchars($googleUser['first_name']); ?>">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Last Name</label>
+                        <input type="text" class="form-input" readonly value="<?php echo htmlspecialchars($googleUser['last_name']); ?>">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Email Address</label>
+                        <input type="email" class="form-input" readonly value="<?php echo htmlspecialchars($googleUser['email_address']); ?>">
+                    </div>
+
                     <?php if (!empty($googleUser['image_url'])): ?>
-                        <div style="text-align: center; margin-bottom: 1.5rem;">
-                            <img src="<?php echo htmlspecialchars($googleUser['image_url']); ?>" alt="Google Profile" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 1px solid #eaeaea;">
+                        <div class="form-group">
+                            <label class="form-label">Google Profile Image</label>
+                            <img src="<?php echo htmlspecialchars($googleUser['image_url']); ?>" alt="Profile" style="max-width: 100px; max-height: 100px; border-radius: 6px;">
                         </div>
                     <?php endif; ?>
-
-                    <div class="form-group">
-                        <label for="first_name" class="form-label">First Name</label>
-                        <input type="text" id="first_name" name="first_name" class="form-input" readonly style="background-color: #f9fafb; cursor: not-allowed; color: #6b7280;" value="<?php echo htmlspecialchars($googleUser['first_name']); ?>">
-                    </div>
-
-                    <div class="form-group">
-                        <label for="last_name" class="form-label">Last Name</label>
-                        <input type="text" id="last_name" name="last_name" class="form-input" readonly style="background-color: #f9fafb; cursor: not-allowed; color: #6b7280;" value="<?php echo htmlspecialchars($googleUser['last_name']); ?>">
-                    </div>
-
-                    <div class="form-group">
-                        <label for="email_address" class="form-label">Email Address</label>
-                        <input type="email" id="email_address" name="email_address" class="form-input" readonly style="background-color: #f9fafb; cursor: not-allowed; color: #6b7280;" value="<?php echo htmlspecialchars($googleUser['email_address']); ?>">
-                    </div>
-
                 <?php else: ?>
                     <div class="form-group">
-                        <label for="first_name" class="form-label">First Name *</label>
+                        <label for="first_name" class="form-label">First Name</label>
                         <input type="text" id="first_name" name="first_name" class="form-input" required value="<?php echo htmlspecialchars($_POST['first_name'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
-                        <label for="last_name" class="form-label">Last Name *</label>
+                        <label for="last_name" class="form-label">Last Name</label>
                         <input type="text" id="last_name" name="last_name" class="form-input" required value="<?php echo htmlspecialchars($_POST['last_name'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
-                        <label for="email_address" class="form-label">Email Address *</label>
+                        <label for="email_address" class="form-label">Email Address</label>
                         <input type="email" id="email_address" name="email_address" class="form-input" required value="<?php echo htmlspecialchars($_POST['email_address'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
-                        <label for="password" class="form-label">Password *</label>
+                        <label for="password" class="form-label">Password</label>
                         <input type="password" id="password" name="password" class="form-input" required>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="confirm_password" class="form-label">Confirm Password *</label>
-                        <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
                     </div>
                 <?php endif; ?>
 
@@ -123,29 +214,11 @@ if (!$isGoogleRegister) {
                     <textarea id="address" name="address" class="form-input" rows="3"><?php echo htmlspecialchars($_POST['address'] ?? ''); ?></textarea>
                 </div>
 
-                <button type="submit" class="btn btn-primary btn-full" style="margin-top: 1rem;">
-                    <?php echo $isGoogleRegister ? 'Complete Registration' : 'Create Account'; ?>
-                </button>
+                <button type="submit" class="btn btn-primary btn-full"><?php echo $isGoogleRegister ? 'Complete Google Registration' : 'Sign Up'; ?></button>
             </form>
 
-            <?php if (!$isGoogleRegister): ?>
-                <div class="divider">
-                    <span>OR</span>
-                </div>
-
-                <a href="<?php echo htmlspecialchars($googleRegisterUrl); ?>" class="btn btn-secondary btn-full" style="display: flex; justify-content: center; align-items: center; gap: 10px; text-decoration: none;">
-                    <svg width="18" height="18" viewBox="0 0 24 24">
-                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-                    </svg>
-                    Sign up with Google
-                </a>
-            <?php endif; ?>
-
             <p style="text-align: center; margin-top: 1.5rem; font-size: 0.9rem;">
-                Already have an account? <a href="index.php?page=login" class="link">Log in</a>
+                Already have an account? <a href="index.php?page=login" class="link">Sign in</a>
             </p>
         </div>
     </div>

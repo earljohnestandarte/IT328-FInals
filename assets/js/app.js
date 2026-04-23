@@ -2,6 +2,7 @@
 
 // Form validation
 function validatePassword(password) {
+  
   return password.length >= 8;
 }
 
@@ -31,6 +32,7 @@ function clearError(input) {
 function validateForm(form) {
   let isValid = true;
   const password = form.querySelector('#password');
+  const newPassword = form.querySelector('#new_password');
   const confirmPassword = form.querySelector('#confirm_password');
 
   if (password) {
@@ -39,6 +41,15 @@ function validateForm(form) {
       isValid = false;
     } else {
       clearError(password);
+    }
+  }
+
+  if (newPassword) {
+    if (newPassword.value && !validatePassword(newPassword.value)) {
+      showError(newPassword, 'Password must be at least 8 characters long.');
+      isValid = false;
+    } else {
+      clearError(newPassword);
     }
   }
 
@@ -228,7 +239,7 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 
   // Real-time validation for password fields
-  const passwordInputs = document.querySelectorAll('#password, #confirm_password, #edit_password, #edit_confirm_password');
+  const passwordInputs = document.querySelectorAll('#password, #confirm_password, #new_password, #edit_password, #edit_confirm_password');
   passwordInputs.forEach(input => {
     input.addEventListener('input', function() {
       const form = input.closest('form');
