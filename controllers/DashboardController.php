@@ -46,6 +46,17 @@ class DashboardController
         $userId = $_SESSION['user_id'];
         $user = null;
         $error = null;
+        $success = null;
+
+        // Check for flash messages
+        if (isset($_SESSION['error'])) {
+            $error = $_SESSION['error'];
+            unset($_SESSION['error']);
+        }
+        if (isset($_SESSION['success'])) {
+            $success = $_SESSION['success'];
+            unset($_SESSION['success']);
+        }
 
         // Get user profile via API
         $result = $this->makeApiRequest('user/' . $userId);
@@ -72,9 +83,16 @@ class DashboardController
 
             // Validate required fields
             if (empty($_POST['first_name']) || empty($_POST['last_name'])) {
-                $error = "First name and last name are required.";
-                $this->dashboard(); // Reload dashboard with error
-                return;
+                $_SESSION['error'] = "First name and last name are required.";
+                header("Location: index.php?page=dashboard");
+                exit;
+            }
+
+            // Validate password match if password is provided
+            if (!empty($_POST['password']) && $_POST['password'] !== $_POST['confirm_password']) {
+                $_SESSION['error'] = "Passwords do not match.";
+                header("Location: index.php?page=dashboard");
+                exit;
             }
 
             // Prepare update data
@@ -94,14 +112,15 @@ class DashboardController
             $result = $this->makeApiRequest('user/' . $userId, 'PUT', $updateData);
 
             if ($result['http_code'] === 200 && isset($result['response']['success'])) {
-                $success = "Profile updated successfully!";
+                $_SESSION['success'] = "Profile updated successfully!";
                 // Update session name if first/last name changed
                 $_SESSION['user_name'] = $updateData['first_name'] . ' ' . $updateData['last_name'];
             } else {
-                $error = $result['response']['error'] ?? 'Failed to update profile';
+                $_SESSION['error'] = $result['response']['error'] ?? 'Failed to update profile';
             }
         }
 
-        $this->dashboard(); // Reload dashboard
+        header("Location: index.php?page=dashboard");
+        exit;
     }
 }
