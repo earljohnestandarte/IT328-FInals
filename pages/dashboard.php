@@ -109,14 +109,12 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
                 <form method="POST" action="index.php?page=dashboard">
                     <div class="form-group">
                         <label for="first_name" class="form-label">First Name</label>
-                        <input type="text" id="first_name" name="first_name" class="form-input" required value="<?php echo htmlspecialchars($user['first_name']); ?>" readonly>
-                        <small style="color: #999; display: block; margin-top: 0.25rem;">Cannot be changed</small>
+                        <input type="text" id="first_name" name="first_name" class="form-input" required value="<?php echo htmlspecialchars($user['first_name']); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="last_name" class="form-label">Last Name</label>
-                        <input type="text" id="last_name" name="last_name" class="form-input" required value="<?php echo htmlspecialchars($user['last_name']); ?>" readonly>
-                        <small style="color: #999; display: block; margin-top: 0.25rem;">Cannot be changed</small>
+                        <input type="text" id="last_name" name="last_name" class="form-input" required value="<?php echo htmlspecialchars($user['last_name']); ?>">
                     </div>
 
                     <div class="form-group">

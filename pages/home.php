@@ -14,7 +14,7 @@
 <body>
     <div class="container">
         <div style="text-align: center; padding: 4rem 0;">
-            <h1 style="font-size: 3rem; font-weight: 700; margin-bottom: 1rem;">Welcome to Our App</h1>
+            <h1 style="font-size: 3rem; font-weight: 700; margin-bottom: 1rem;">Welcome</h1>
             <p style="font-size: 1.25rem; color: var(--color-gray-500); margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
                 Secure authentication with standard login and Google OAuth. Manage your profile with ease.
             </p>
