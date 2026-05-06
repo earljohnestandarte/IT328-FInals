@@ -1,4 +1,10 @@
 <?php
+require_once __DIR__ . '/../config/Database.php';
+require_once __DIR__ . '/../api/models/TransactionModel.php';
+
+use App\Config\Database;
+use Api\Models\TransactionModel;
+
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
     header('Location: index.php?page=login');
@@ -62,6 +68,12 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
 } else {
     $error = $result['message'] ?? 'Failed to load user profile.';
 }
+
+$database = new Database();
+$connection = $database->connection('localhost', 'root', '', 'it328');
+$transactionModel = new TransactionModel($connection);
+$paymentRecord = $transactionModel->getLatestTransactionByUserId($userId);
+$isPaid = $transactionModel->isUserPaid($userId);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -85,7 +97,25 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
             </div>
 
             <?php if (isset($_SESSION['user_name'])): ?>
-                <p style="font-size: 1.1rem; color: #666; margin-bottom: 2rem;">Welcome, <strong><?php echo htmlspecialchars($_SESSION['user_name']); ?></strong>!</p>
+                <p style="font-size: 1.1rem; color: #666; margin-bottom: 1rem;">Welcome, <strong><?php echo htmlspecialchars($_SESSION['user_name']); ?></strong>!</p>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem;">
+                    <h2 style="margin: 0 0 0.75rem 0; font-size: 1.2rem;">Tuition Fee</h2>
+                    <p style="margin: 0.25rem 0; color: #374151;"><strong>Semester Fee:</strong> PHP 15,000.00</p>
+                    <p style="margin: 0.25rem 0; color: #374151;"><strong>Miscellaneous Fee:</strong> PHP 2,500.00</p>
+                    <p style="margin: 0.25rem 0 1rem 0; color: #111; font-weight: 600;"><strong>Total:</strong> PHP 17,500.00</p>
+
+                    <?php if ($isPaid): ?>
+                        <div style="padding: 1rem; background: #d1fae5; border: 1px solid #86efac; border-radius: 10px; color: #166534; font-weight: 600;">
+                            Status: Paid
+                        </div>
+                    <?php else: ?>
+                        <div style="padding: 1rem; background: #fef3c7; border: 1px solid #fde68a; border-radius: 10px; color: #92400e; font-weight: 600; margin-bottom: 1rem;">
+                            Status: Pending
+                        </div>
+                        <a href="index.php?page=payment" class="btn btn-primary btn-full" style="display: inline-block; text-align: center;">Pay with PayPal</a>
+                    <?php endif; ?>
+                </div>
             <?php endif; ?>
 
             <?php if (isset($error)): ?>

@@ -31,7 +31,7 @@ if (isset($_GET['code'])) {
 
     if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'success') {
         if ($result['action'] === 'login') {
-            // User exists, log them in
+            // User exists, log them in and redirect to dashboard
             $_SESSION['user_id'] = $result['user']['id'];
             $_SESSION['user_name'] = $result['user']['first_name'] . ' ' . $result['user']['last_name'];
             header('Location: index.php?page=dashboard');

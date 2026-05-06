@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email_address'])) {
         $result = json_decode($response, true);
 
         if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'success') {
-            // Store user in session and redirect
+            // Store user in session and redirect to dashboard
             $_SESSION['user_id'] = $result['user']['id'];
             $_SESSION['user_name'] = $result['user']['first_name'] . ' ' . $result['user']['last_name'];
             header('Location: index.php?page=dashboard');
@@ -43,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email_address'])) {
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -52,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email_address'])) {
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./assets/css/styles.css">
 </head>
+
 <body>
     <div class="container">
         <div class="card card-centered">
@@ -105,4 +107,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email_address'])) {
 
     <script src="./assets/js/app.js"></script>
 </body>
+
 </html>
