@@ -41,7 +41,10 @@ try {
     // Hash password if provided
     $password = null;
     if (!empty($input['password'])) {
-        $password = password_hash($input['password'], PASSWORD_DEFAULT);
+        $passwordInfo = password_get_info($input['password']);
+        $password = $passwordInfo['algo'] !== 0
+            ? $input['password']
+            : password_hash($input['password'], PASSWORD_DEFAULT);
     }
 
     // Prepare user data

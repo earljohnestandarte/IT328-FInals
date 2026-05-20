@@ -9,6 +9,47 @@ unset($_SESSION['oauth_error']);
 $isGooglePrefill = isset($_SESSION['google_prefill']);
 $googlePrefill = $_SESSION['google_prefill'] ?? null;
 
+function callJsonApi(string $url, string $method = 'GET', ?array $payload = null): array
+{
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+
+    if ($payload !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+    }
+
+    $response = curl_exec($ch);
+    $curlError = curl_error($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($response === false) {
+        return ['ok' => false, 'http_code' => 0, 'data' => null, 'message' => 'API request failed: ' . $curlError];
+    }
+
+    $data = json_decode($response, true);
+    if (!is_array($data)) {
+        return ['ok' => false, 'http_code' => $httpCode, 'data' => null, 'message' => 'API returned an invalid response.'];
+    }
+
+    return ['ok' => $httpCode >= 200 && $httpCode < 300, 'http_code' => $httpCode, 'data' => $data, 'message' => $data['message'] ?? null];
+}
+
+function emailExistsViaApi(string $email): array
+{
+    $result = callJsonApi('http://localhost/IT328/OAuth/api/controllers/CheckEmailController.php', 'POST', [
+        'email' => $email
+    ]);
+
+    if (!$result['ok']) {
+        return ['ok' => false, 'exists' => false, 'message' => $result['message'] ?? 'Unable to verify email address.'];
+    }
+
+    return ['ok' => true, 'exists' => (bool)($result['data']['exists'] ?? false), 'message' => $result['message']];
+}
+
 // Handle standard registration via cURL to API
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['google_register'])) {
     $requiredFields = ['first_name', 'last_name', 'email_address', 'password'];
@@ -20,15 +61,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['google_register'])) 
     }
 
     if (!$error) {
-        // Call RegisterController API via cURL
-        $ch = curl_init('http://localhost/IT328/OAuth/api/controllers/RegisterController.php');
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+        $email = trim($_POST['email_address']);
+        $emailCheck = emailExistsViaApi($email);
+
+        if (!$emailCheck['ok']) {
+            $error = $emailCheck['message'];
+        } elseif ($emailCheck['exists']) {
+            $error = 'Email address already exists.';
+        }
+    }
+
+    if (!$error) {
+        $apiResult = callJsonApi('http://localhost/IT328/OAuth/api/controllers/RegisterController.php', 'POST', [
             'first_name' => trim($_POST['first_name']),
             'last_name' => trim($_POST['last_name']),
             'email_address' => trim($_POST['email_address']),
-            'password' => $_POST['password'],
+            'password' => password_hash($_POST['password'], PASSWORD_DEFAULT),
             'contact_number' => $_POST['contact_number'] ?? null,
             'nickname' => $_POST['nickname'] ?? null,
             'sex' => $_POST['sex'] ?? null,
@@ -36,19 +84,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['google_register'])) 
             'birth_place' => $_POST['birth_place'] ?? null,
             'address' => $_POST['address'] ?? null,
             'image_url' => null
-        ]));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+        ]);
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-        $result = json_decode($response, true);
-
-        if ($httpCode === 201 && isset($result['status']) && $result['status'] === 'success') {
+        if ($apiResult['http_code'] === 201 && isset($apiResult['data']['status']) && $apiResult['data']['status'] === 'success') {
             header('Location: index.php?page=login&status=success');
             exit;
         } else {
-            $error = $result['message'] ?? 'Registration failed. Please try again.';
+            $error = $apiResult['message'] ?? 'Registration failed. Please try again.';
         }
     }
 }
@@ -58,11 +100,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
     if (!$googlePrefill) {
         $error = 'Google registration session expired. Please try again.';
     } else {
-        // Call RegisterController API via cURL
-        $ch = curl_init('http://localhost/IT328/OAuth/api/controllers/RegisterController.php');
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+        $emailCheck = emailExistsViaApi($googlePrefill['email_address']);
+
+        if (!$emailCheck['ok']) {
+            $error = $emailCheck['message'];
+        } elseif ($emailCheck['exists']) {
+            $error = 'Email address already exists.';
+        }
+    }
+
+    if (!$error && $googlePrefill) {
+        $apiResult = callJsonApi('http://localhost/IT328/OAuth/api/controllers/RegisterController.php', 'POST', [
             'first_name' => trim($googlePrefill['first_name']),
             'last_name' => trim($googlePrefill['last_name']),
             'email_address' => trim($googlePrefill['email_address']),
@@ -74,23 +122,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
             'birth_date' => !empty($_POST['birth_date']) ? $_POST['birth_date'] : null,
             'birth_place' => $_POST['birth_place'] ?? null,
             'address' => $_POST['address'] ?? null
-        ]));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+        ]);
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        $result = json_decode($response, true);
-
-        if ($httpCode === 201 && isset($result['status']) && $result['status'] === 'success') {
-            $_SESSION['user_id'] = $result['user']['id'];
+        if ($apiResult['http_code'] === 201 && isset($apiResult['data']['status']) && $apiResult['data']['status'] === 'success') {
+            $_SESSION['user_id'] = $apiResult['data']['user']['id'];
             $_SESSION['user_name'] = $googlePrefill['first_name'] . ' ' . $googlePrefill['last_name'];
             unset($_SESSION['google_prefill']);
             header('Location: index.php?page=dashboard');
             exit;
         } else {
-            $error = $result['message'] ?? 'Registration failed. Please try again.';
+            $error = $apiResult['message'] ?? 'Registration failed. Please try again.';
         }
     }
 }

@@ -3,7 +3,8 @@ require_once __DIR__ . '/../config/config.php';
 
 $_SESSION['oauth_action'] = 'login';
 $authClient = $client->createAuthUrl();
-$error = null;
+$error = $_SESSION['oauth_error'] ?? null;
+unset($_SESSION['oauth_error']);
 
 // Handle form submission via cURL to API
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email_address'])) {
@@ -24,12 +25,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email_address'])) {
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
 
         $response = curl_exec($ch);
+        $curlError = curl_error($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
+        curl_close($ch);
 
         $result = json_decode($response, true);
 
-        if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'success') {
+        if ($response === false) {
+            $error = 'Login API request failed: ' . $curlError;
+        } elseif (!is_array($result)) {
+            $error = 'Login API returned an invalid response.';
+        } elseif ($httpCode === 200 && isset($result['status']) && $result['status'] === 'success') {
             // Store user in session and redirect to dashboard
             $_SESSION['user_id'] = $result['user']['id'];
             $_SESSION['user_name'] = $result['user']['first_name'] . ' ' . $result['user']['last_name'];

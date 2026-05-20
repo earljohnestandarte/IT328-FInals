@@ -2,10 +2,10 @@
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+if ($_SERVER['REQUEST_METHOD'] !== 'GET' && $_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['status' => 'error', 'message' => 'Method not allowed']);
     exit;
@@ -22,11 +22,15 @@ $connection = $db->connection('localhost', 'root', '', 'it328');
 $userModel = new UserModel($connection);
 
 try {
-    // Get email from query parameter
-    $email = $_GET['email'] ?? '';
-    if (empty($email)) {
+    $input = $_SERVER['REQUEST_METHOD'] === 'POST'
+        ? json_decode(file_get_contents('php://input'), true)
+        : [];
+
+    // Prefer POST JSON so email addresses are not exposed in browser/server URLs.
+    $email = trim((string)($input['email'] ?? $_GET['email'] ?? ''));
+    if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         http_response_code(400);
-        echo json_encode(['status' => 'error', 'message' => 'Email parameter is required']);
+        echo json_encode(['status' => 'error', 'message' => 'A valid email address is required']);
         exit;
     }
 

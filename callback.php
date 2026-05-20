@@ -45,7 +45,8 @@ if (isset($_GET['code'])) {
     } else {
         // Error handling
         $_SESSION['oauth_error'] = $result['message'] ?? 'OAuth processing failed';
-        header('Location: index.php?page=register');
+        $targetPage = ($_SESSION['oauth_action'] ?? 'login') === 'register' ? 'register' : 'login';
+        header('Location: index.php?page=' . $targetPage);
         exit;
     }
 } else {

@@ -1,9 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/Database.php';
-require_once __DIR__ . '/../api/models/TransactionModel.php';
 
 use App\Config\Database;
-use Api\Models\TransactionModel;
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
@@ -18,9 +16,29 @@ $success = null;
 
 // Handle profile update via cURL to API
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (empty($_POST['first_name']) || empty($_POST['last_name'])) {
-        $error = 'First name and last name are required.';
-    } else {
+    $requiredFields = [
+        'first_name' => 'First name',
+        'last_name' => 'Last name',
+        'contact_number' => 'Contact number',
+        'nickname' => 'Nickname',
+        'sex' => 'Sex',
+        'birth_date' => 'Birth date',
+        'birth_place' => 'Birth place',
+        'address' => 'Address'
+    ];
+
+    foreach ($requiredFields as $field => $label) {
+        if (empty(trim((string)($_POST[$field] ?? '')))) {
+            $error = $label . ' is required.';
+            break;
+        }
+    }
+
+    if (!$error) {
+        $newPassword = !empty($_POST['password'])
+            ? password_hash($_POST['password'], PASSWORD_DEFAULT)
+            : null;
+
         // Call UpdateProfileController API via cURL
         $ch = curl_init('http://localhost/IT328/OAuth/api/controllers/UpdateProfileController.php');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -29,22 +47,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'id' => $userId,
             'first_name' => trim($_POST['first_name']),
             'last_name' => trim($_POST['last_name']),
-            'password' => !empty($_POST['password']) ? $_POST['password'] : null,
-            'contact_number' => $_POST['contact_number'] ?? null,
-            'nickname' => $_POST['nickname'] ?? null,
-            'sex' => $_POST['sex'] ?? null,
-            'birth_date' => !empty($_POST['birth_date']) ? $_POST['birth_date'] : null,
-            'birth_place' => $_POST['birth_place'] ?? null,
-            'address' => $_POST['address'] ?? null
+            'password' => $newPassword,
+            'contact_number' => trim($_POST['contact_number']),
+            'nickname' => trim($_POST['nickname']),
+            'sex' => $_POST['sex'],
+            'birth_date' => $_POST['birth_date'],
+            'birth_place' => trim($_POST['birth_place']),
+            'address' => trim($_POST['address'])
         ]));
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
 
         $response = curl_exec($ch);
+        $curlError = curl_error($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
 
         $result = json_decode($response, true);
 
-        if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'success') {
+        if ($response === false) {
+            $error = 'Update API request failed: ' . $curlError;
+        } elseif (!is_array($result)) {
+            $error = 'Update API returned an invalid response.';
+        } elseif ($httpCode === 200 && isset($result['status']) && $result['status'] === 'success') {
             $success = 'Profile updated successfully!';
             $_SESSION['user_name'] = trim($_POST['first_name']) . ' ' . trim($_POST['last_name']);
         } else {
@@ -69,11 +93,6 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
     $error = $result['message'] ?? 'Failed to load user profile.';
 }
 
-$database = new Database();
-$connection = $database->connection('localhost', 'root', '', 'it328');
-$transactionModel = new TransactionModel($connection);
-$paymentRecord = $transactionModel->getLatestTransactionByUserId($userId);
-$isPaid = $transactionModel->isUserPaid($userId);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -85,7 +104,7 @@ $isPaid = $transactionModel->isUserPaid($userId);
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/styles.css?v=receipt-notes-3">
 </head>
 
 <body>
@@ -99,22 +118,52 @@ $isPaid = $transactionModel->isUserPaid($userId);
             <?php if (isset($_SESSION['user_name'])): ?>
                 <p style="font-size: 1.1rem; color: #666; margin-bottom: 1rem;">Welcome, <strong><?php echo htmlspecialchars($_SESSION['user_name']); ?></strong>!</p>
 
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem;">
-                    <h2 style="margin: 0 0 0.75rem 0; font-size: 1.2rem;">Tuition Fee</h2>
-                    <p style="margin: 0.25rem 0; color: #374151;"><strong>Semester Fee:</strong> PHP 15,000.00</p>
-                    <p style="margin: 0.25rem 0; color: #374151;"><strong>Miscellaneous Fee:</strong> PHP 2,500.00</p>
-                    <p style="margin: 0.25rem 0 1rem 0; color: #111; font-weight: 600;"><strong>Total:</strong> PHP 17,500.00</p>
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+                        <h2 style="margin: 0; font-size: 1.2rem;">Payment Summary</h2>
+                        <a href="index.php?page=payment" class="btn btn-secondary" style="padding: 0.55rem 1rem;">Open Payments</a>
+                    </div>
+                    <div class="payment-table-wrap">
+                        <table class="payment-table">
+                            <thead>
+                                <tr>
+                                    <th>Due Type</th>
+                                    <th>Due Date</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th>Paid Date</th>
+                                    <th>Transaction ID</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="paymentSummaryBody">
+                                <tr>
+                                    <td colspan="7" style="text-align: center; color: #737373;">Loading payments...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
 
-                    <?php if ($isPaid): ?>
-                        <div style="padding: 1rem; background: #d1fae5; border: 1px solid #86efac; border-radius: 10px; color: #166534; font-weight: 600;">
-                            Status: Paid
-                        </div>
-                    <?php else: ?>
-                        <div style="padding: 1rem; background: #fef3c7; border: 1px solid #fde68a; border-radius: 10px; color: #92400e; font-weight: 600; margin-bottom: 1rem;">
-                            Status: Pending
-                        </div>
-                        <a href="index.php?page=payment" class="btn btn-primary btn-full" style="display: inline-block; text-align: center;">Pay with PayPal</a>
-                    <?php endif; ?>
+                <div style="background: #ffffff; border: 1px solid #e5e5e5; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem;">
+                    <h2 style="margin: 0 0 1rem 0; font-size: 1.2rem;">Payment History</h2>
+                    <div class="payment-table-wrap">
+                        <table class="payment-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Due Type</th>
+                                    <th>Action Type</th>
+                                    <th>PayPal Response</th>
+                                </tr>
+                            </thead>
+                            <tbody id="paymentHistoryBody">
+                                <tr>
+                                    <td colspan="4" style="text-align: center; color: #737373;">Loading history...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             <?php endif; ?>
 
@@ -163,17 +212,17 @@ $isPaid = $transactionModel->isUserPaid($userId);
 
                     <div class="form-group">
                         <label for="contact_number" class="form-label">Contact Number</label>
-                        <input type="text" id="contact_number" name="contact_number" class="form-input" value="<?php echo htmlspecialchars($user['contact_number'] ?? ''); ?>">
+                        <input type="text" id="contact_number" name="contact_number" class="form-input" required value="<?php echo htmlspecialchars($user['contact_number'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="nickname" class="form-label">Nickname</label>
-                        <input type="text" id="nickname" name="nickname" class="form-input" value="<?php echo htmlspecialchars($user['nickname'] ?? ''); ?>">
+                        <input type="text" id="nickname" name="nickname" class="form-input" required value="<?php echo htmlspecialchars($user['nickname'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="sex" class="form-label">Sex</label>
-                        <select id="sex" name="sex" class="form-input">
+                        <select id="sex" name="sex" class="form-input" required>
                             <option value="">Select</option>
                             <option value="M" <?php echo ($user['sex'] ?? '') === 'M' ? 'selected' : ''; ?>>Male</option>
                             <option value="F" <?php echo ($user['sex'] ?? '') === 'F' ? 'selected' : ''; ?>>Female</option>
@@ -182,17 +231,17 @@ $isPaid = $transactionModel->isUserPaid($userId);
 
                     <div class="form-group">
                         <label for="birth_date" class="form-label">Birth Date</label>
-                        <input type="date" id="birth_date" name="birth_date" class="form-input" value="<?php echo htmlspecialchars($user['birth_date'] ?? ''); ?>">
+                        <input type="date" id="birth_date" name="birth_date" class="form-input" required value="<?php echo htmlspecialchars($user['birth_date'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="birth_place" class="form-label">Birth Place</label>
-                        <input type="text" id="birth_place" name="birth_place" class="form-input" value="<?php echo htmlspecialchars($user['birth_place'] ?? ''); ?>">
+                        <input type="text" id="birth_place" name="birth_place" class="form-input" required value="<?php echo htmlspecialchars($user['birth_place'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="address" class="form-label">Address</label>
-                        <textarea id="address" name="address" class="form-input" rows="3"><?php echo htmlspecialchars($user['address'] ?? ''); ?></textarea>
+                        <textarea id="address" name="address" class="form-input" rows="3" required><?php echo htmlspecialchars($user['address'] ?? ''); ?></textarea>
                     </div>
 
                     <div class="form-group">
@@ -214,6 +263,8 @@ $isPaid = $transactionModel->isUserPaid($userId);
     </div>
 
     <script src="./assets/js/app.js"></script>
+    <script src="./assets/js/api-client.js?v=1"></script>
+    <script src="./assets/js/payment.js?v=retry-validation-1"></script>
 </body>
 
 </html>

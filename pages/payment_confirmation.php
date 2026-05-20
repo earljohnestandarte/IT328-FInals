@@ -7,15 +7,12 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $paypalCapture = $_SESSION['paypal_capture'] ?? null;
-$paypalOrder = $_SESSION['paypal_order'] ?? null;
-
 if (!$paypalCapture) {
     header('Location: index.php?page=dashboard');
     exit;
 }
 
 unset($_SESSION['paypal_capture']);
-unset($_SESSION['paypal_order']);
 ?>
 
 <!DOCTYPE html>
@@ -40,7 +37,6 @@ unset($_SESSION['paypal_order']);
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 1.25rem; border-radius: 12px; margin-bottom: 1.5rem;">
                 <p><strong>Order ID:</strong> <?php echo htmlspecialchars($paypalCapture['order_id']); ?></p>
                 <p><strong>Transaction ID:</strong> <?php echo htmlspecialchars($paypalCapture['transaction_id']); ?></p>
-                <p><strong>Amount:</strong> <?php echo htmlspecialchars($paypalCapture['amount']); ?> <?php echo htmlspecialchars($paypalCapture['currency']); ?></p>
                 <p><strong>Status:</strong> <?php echo htmlspecialchars($paypalCapture['status']); ?></p>
             </div>
 

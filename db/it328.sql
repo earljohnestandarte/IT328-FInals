@@ -44,6 +44,36 @@ CREATE TABLE `user` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+DROP TABLE IF EXISTS `paypal_transactions`;
+
+CREATE TABLE `payment` (
+  `id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `due_type` enum('Prelim','Midterm','Finals') NOT NULL,
+  `amount` decimal(10,2) NOT NULL,
+  `payment_status` enum('Pending','Paid','Failed','Refunded') DEFAULT 'Pending',
+  `transaction_id` varchar(100) DEFAULT NULL,
+  `paypal_payer_id` varchar(100) DEFAULT NULL,
+  `paypal_payment_id` varchar(100) DEFAULT NULL,
+  `payment_date` timestamp NULL DEFAULT NULL,
+  `due_date` date NOT NULL,
+  `paid_date` timestamp NULL DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `payment_log` (
+  `id` int(11) NOT NULL,
+  `payment_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `action` varchar(50) NOT NULL COMMENT 'Initiated, Pending, Completed, Failed, Refunded',
+  `status_before` varchar(50) DEFAULT NULL,
+  `status_after` varchar(50) DEFAULT NULL,
+  `paypal_response` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 --
 -- Indexes for dumped tables
 --
@@ -55,6 +85,16 @@ ALTER TABLE `user`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `email_address` (`email_address`);
 
+ALTER TABLE `payment`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `unique_user_due` (`user_id`,`due_type`);
+
+ALTER TABLE `payment_log`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_user_id` (`user_id`),
+  ADD KEY `idx_payment_id` (`payment_id`),
+  ADD KEY `idx_created_at` (`created_at`);
+
 --
 -- AUTO_INCREMENT for dumped tables
 --
@@ -64,6 +104,19 @@ ALTER TABLE `user`
 --
 ALTER TABLE `user`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+ALTER TABLE `payment`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+ALTER TABLE `payment_log`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+ALTER TABLE `payment`
+  ADD CONSTRAINT `payment_user_fk` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE;
+
+ALTER TABLE `payment_log`
+  ADD CONSTRAINT `payment_log_payment_fk` FOREIGN KEY (`payment_id`) REFERENCES `payment` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `payment_log_user_fk` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

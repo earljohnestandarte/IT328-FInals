@@ -1,50 +1,55 @@
 <?php
 
 require_once __DIR__ . '/../config/config.php';
-require_once __DIR__ . '/../config/Database.php';
-require_once __DIR__ . '/../api/models/TransactionModel.php';
-require_once __DIR__ . '/../api/controllers/TransactionController.php';
 
 if (!isset($_SESSION['user_id'])) {
     header('Location: index.php?page=login');
     exit;
 }
 
-if (!isset($_GET['token'])) {
-    $_SESSION['paypal_error'] = 'PayPal returned an invalid response.';
+$orderId = filter_input(INPUT_GET, 'token', FILTER_SANITIZE_SPECIAL_CHARS);
+$paymentId = $orderId && isset($_SESSION['paypal_pending_orders'][$orderId])
+    ? (int)$_SESSION['paypal_pending_orders'][$orderId]
+    : null;
+
+if (!$orderId || !$paymentId) {
+    $_SESSION['paypal_error'] = 'PayPal returned an invalid payment response.';
     header('Location: index.php?page=payment');
     exit;
 }
 
-$orderId = $_GET['token'];
+$sessionId = session_id();
+session_write_close();
 
-$db = new App\Config\Database();
-$connection = $db->connection('localhost', 'root', '', 'it328');
-$transactionModel = new Api\Models\TransactionModel($connection);
+$ch = curl_init('http://localhost/IT328/OAuth/api.php?endpoint=payment/complete');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_POST, true);
+curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+    'payment_id' => $paymentId,
+    'order_id' => $orderId,
+]));
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    'Content-Type: application/json',
+    'Cookie: PHPSESSID=' . $sessionId,
+]);
 
-$result = capturePayPalTransaction(
-    $orderId,
-    $_SESSION['user_id'],
-    $transactionModel,
-    $paypalClientId,
-    $paypalSecret,
-    $paypalSandboxUrl
-);
+$response = curl_exec($ch);
+$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$result = json_decode($response, true) ?: [];
 
-if ($result['success'] === true) {
-    $capture = $result['capture'];
+session_start();
+
+if ($httpCode === 200 && isset($result['success']) && $result['success'] === true) {
     $_SESSION['paypal_capture'] = [
-        'transaction_id' => $capture['id'] ?? 'N/A',
-        'amount' => $capture['purchase_units'][0]['payments']['captures'][0]['amount']['value'] ?? 'N/A',
-        'currency' => $capture['purchase_units'][0]['payments']['captures'][0]['amount']['currency_code'] ?? 'N/A',
-        'status' => $capture['status'],
         'order_id' => $orderId,
+        'transaction_id' => $result['transaction_id'] ?? 'N/A',
+        'status' => $result['status'] ?? 'Paid',
     ];
-
+    $_SESSION['paypal_message'] = 'Your PayPal Checkout payment has been completed successfully.';
     header('Location: index.php?page=payment_confirmation');
     exit;
 }
 
-$_SESSION['paypal_error'] = $result['message'] ?? 'Payment capture failed.';
+$_SESSION['paypal_error'] = $result['error'] ?? 'Payment capture failed.';
 header('Location: index.php?page=payment');
 exit;

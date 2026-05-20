@@ -32,10 +32,23 @@ try {
         exit;
     }
 
-    if (empty($input['first_name']) || empty($input['last_name'])) {
-        http_response_code(400);
-        echo json_encode(['status' => 'error', 'message' => 'First name and last name are required']);
-        exit;
+    $requiredFields = [
+        'first_name' => 'First name',
+        'last_name' => 'Last name',
+        'contact_number' => 'Contact number',
+        'nickname' => 'Nickname',
+        'sex' => 'Sex',
+        'birth_date' => 'Birth date',
+        'birth_place' => 'Birth place',
+        'address' => 'Address'
+    ];
+
+    foreach ($requiredFields as $field => $label) {
+        if (empty(trim((string)($input[$field] ?? '')))) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $label . ' is required']);
+            exit;
+        }
     }
 
     // Check if user exists
@@ -49,7 +62,10 @@ try {
     // Hash password if provided
     $password = $existingUser['password']; // Keep existing password
     if (!empty($input['password'])) {
-        $password = password_hash($input['password'], PASSWORD_DEFAULT);
+        $passwordInfo = password_get_info($input['password']);
+        $password = $passwordInfo['algo'] !== 0
+            ? $input['password']
+            : password_hash($input['password'], PASSWORD_DEFAULT);
     }
 
     // Prepare update data
@@ -57,12 +73,12 @@ try {
         'first_name' => trim($input['first_name']),
         'last_name' => trim($input['last_name']),
         'password' => $password,
-        'contact_number' => $input['contact_number'] ?? null,
-        'nickname' => $input['nickname'] ?? null,
-        'sex' => $input['sex'] ?? null,
-        'birth_date' => $input['birth_date'] ?? null,
-        'birth_place' => $input['birth_place'] ?? null,
-        'address' => $input['address'] ?? null
+        'contact_number' => trim($input['contact_number']),
+        'nickname' => trim($input['nickname']),
+        'sex' => $input['sex'],
+        'birth_date' => $input['birth_date'],
+        'birth_place' => trim($input['birth_place']),
+        'address' => trim($input['address'])
     ];
 
     // Update user
