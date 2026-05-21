@@ -21,7 +21,7 @@ if (!$orderId || !$paymentId) {
 $sessionId = session_id();
 session_write_close();
 
-$ch = curl_init('http://localhost/IT328/OAuth/api.php?endpoint=payment/complete');
+$ch = curl_init('http://localhost/IT328/OAuth/api/controllers/PaymentController.php?action=complete');
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([

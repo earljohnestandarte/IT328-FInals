@@ -34,13 +34,7 @@ try {
 
     $requiredFields = [
         'first_name' => 'First name',
-        'last_name' => 'Last name',
-        'contact_number' => 'Contact number',
-        'nickname' => 'Nickname',
-        'sex' => 'Sex',
-        'birth_date' => 'Birth date',
-        'birth_place' => 'Birth place',
-        'address' => 'Address'
+        'last_name' => 'Last name'
     ];
 
     foreach ($requiredFields as $field => $label) {
@@ -73,12 +67,12 @@ try {
         'first_name' => trim($input['first_name']),
         'last_name' => trim($input['last_name']),
         'password' => $password,
-        'contact_number' => trim($input['contact_number']),
-        'nickname' => trim($input['nickname']),
-        'sex' => $input['sex'],
-        'birth_date' => $input['birth_date'],
-        'birth_place' => trim($input['birth_place']),
-        'address' => trim($input['address'])
+        'contact_number' => trim($input['contact_number'] ?? '') ?: null,
+        'nickname' => trim($input['nickname'] ?? '') ?: null,
+        'sex' => trim($input['sex'] ?? '') ?: null,
+        'birth_date' => !empty($input['birth_date']) ? $input['birth_date'] : null,
+        'birth_place' => trim($input['birth_place'] ?? '') ?: null,
+        'address' => trim($input['address'] ?? '') ?: null
     ];
 
     // Update user

@@ -13,60 +13,16 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 require_once __DIR__ . '/../../config/Database.php';
 require_once __DIR__ . '/../models/UserModel.php';
+require_once __DIR__ . '/../services/LoginAttemptService.php';
 
 use App\Config\Database;
 use Api\Models\UserModel;
+use Api\Services\LoginAttemptService;
 
 $db = new Database();
 $connection = $db->connection('localhost', 'root', '', 'it328');
 $userModel = new UserModel($connection);
-
-function getLoginAttemptStorePath(): string
-{
-    return sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'oauth_login_attempts.json';
-}
-
-function getLoginAttemptKey(string $email): string
-{
-    $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
-    return hash('sha256', strtolower(trim($email)) . '|' . $ipAddress);
-}
-
-function readLoginAttempts(): array
-{
-    $path = getLoginAttemptStorePath();
-    if (!is_file($path)) {
-        return [];
-    }
-
-    $data = json_decode((string)file_get_contents($path), true);
-    return is_array($data) ? $data : [];
-}
-
-function writeLoginAttempts(array $attempts): void
-{
-    file_put_contents(getLoginAttemptStorePath(), json_encode($attempts));
-}
-
-function getLoginLockMessage(string $email): ?string
-{
-    $attempts = readLoginAttempts();
-    $key = getLoginAttemptKey($email);
-    $record = $attempts[$key] ?? null;
-
-    if (!$record || empty($record['locked_until'])) {
-        return null;
-    }
-
-    if ($record['locked_until'] <= time()) {
-        unset($attempts[$key]);
-        writeLoginAttempts($attempts);
-        return null;
-    }
-
-    $minutes = (int)ceil(($record['locked_until'] - time()) / 60);
-    return 'Too many failed login attempts. Please try again in ' . $minutes . ' minute(s).';
-}
+$loginAttemptService = new LoginAttemptService();
 
 try {
     $input = json_decode(file_get_contents('php://input'), true);
@@ -93,7 +49,7 @@ try {
     $existingUser = $userModel->getUserByEmail($email);
 
     if ($existingUser) {
-        $lockMessage = getLoginLockMessage($email);
+        $lockMessage = $loginAttemptService->getLockMessage($email);
         if ($lockMessage) {
             http_response_code(429);
             echo json_encode(['status' => 'error', 'message' => $lockMessage]);

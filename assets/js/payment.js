@@ -35,6 +35,10 @@
 
         try {
             const parsed = JSON.parse(value);
+            if (Object.prototype.hasOwnProperty.call(parsed, 'notes')) {
+                return parsed.notes ? `Notes: ${parsed.notes}` : 'Notes cleared';
+            }
+
             return parsed.message || parsed.status || parsed.id || parsed.paypal_order_id || value.slice(0, 120);
         } catch (error) {
             return value.slice(0, 120);
@@ -97,6 +101,35 @@
         return modal;
     };
 
+    const ensurePayConfirmModal = () => {
+        let modal = document.getElementById('payConfirmModal');
+
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'payConfirmModal';
+            modal.className = 'receipt-modal pay-confirm-modal';
+            modal.innerHTML = `
+                <div class="receipt-modal-panel" role="dialog" aria-modal="true" aria-labelledby="payConfirmTitle">
+                    <div class="receipt-modal-header">
+                        <div>
+                            <p class="receipt-modal-eyebrow">Payment Confirmation</p>
+                            <h2 id="payConfirmTitle">Confirm Payment Due</h2>
+                        </div>
+                        <button type="button" class="receipt-modal-close pay-modal-close" aria-label="Close payment confirmation">&times;</button>
+                    </div>
+                    <div id="payConfirmBody" class="receipt-modal-body"></div>
+                    <div class="receipt-modal-footer">
+                        <button type="button" class="btn btn-primary pay-confirm-submit">Continue to PayPal</button>
+                        <button type="button" class="btn btn-secondary pay-modal-close">Cancel</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+
+        return modal;
+    };
+
     const ensurePaymentControls = () => {
         if (!summaryBody) {
             return null;
@@ -143,7 +176,7 @@
             .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
 
         totals.innerHTML = `
-            <div><span>Total Due</span><strong>${escapeHtml(currency.format(totalDue))}</strong></div>
+            <div><span>Total</span><strong>${escapeHtml(currency.format(totalDue))}</strong></div>
             <div><span>Paid</span><strong>${escapeHtml(currency.format(paidTotal))}</strong></div>
             <div><span>Unpaid</span><strong>${escapeHtml(currency.format(unpaidTotal))}</strong></div>
         `;
@@ -218,6 +251,13 @@
 
     const closeReceiptModal = () => {
         const modal = document.getElementById('receiptModal');
+        if (modal) {
+            modal.classList.remove('show');
+        }
+    };
+
+    const closePayConfirmModal = () => {
+        const modal = document.getElementById('payConfirmModal');
         if (modal) {
             modal.classList.remove('show');
         }
@@ -299,6 +339,125 @@
         modal.classList.add('show');
     };
 
+    const openPayConfirmModal = (paymentId) => {
+        const payment = paymentsById[paymentId];
+
+        if (!payment) {
+            showMessage('Payment details are not available yet.');
+            return;
+        }
+
+        const modal = ensurePayConfirmModal();
+        const body = modal.querySelector('#payConfirmBody');
+        const submitButton = modal.querySelector('.pay-confirm-submit');
+
+        modal.dataset.paymentId = paymentId;
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = 'Continue to PayPal';
+        }
+
+        body.innerHTML = `
+            <div class="receipt-paper">
+                <div class="receipt-summary">
+                    <div>
+                        <span>Due Type</span>
+                        <strong>${escapeHtml(payment.due_type)}</strong>
+                    </div>
+                    <div>
+                        <span>Amount Due</span>
+                        <strong>${escapeHtml(currency.format(Number(payment.amount)))}</strong>
+                    </div>
+                    <div>
+                        <span>Due Date</span>
+                        <strong>${escapeHtml(formatDateOnly(payment.due_date))}</strong>
+                    </div>
+                </div>
+
+                <div class="receipt-detail-grid">
+                    ${receiptRow('Payment ID', payment.id)}
+                    ${receiptRow('User ID', payment.user_id)}
+                    ${receiptRow('Record Created', formatDate(payment.created_at))}
+                    ${receiptRow('Last Updated', formatDate(payment.updated_at))}
+                </div>
+
+                <div class="receipt-notes-editor">
+                    <div class="receipt-notes-header">
+                        <label for="payConfirmNotes">Notes</label>
+                    </div>
+                    <textarea id="payConfirmNotes" maxlength="1000" placeholder="Add notes for this payment before checkout...">${escapeHtml(payment.notes || '')}</textarea>
+                    <small>These notes will be saved to the payment record before opening PayPal Sandbox.</small>
+                </div>
+            </div>
+        `;
+
+        modal.classList.add('show');
+    };
+
+    const savePaymentNotes = async (paymentId, notes) => {
+        const { response, data } = await getJson('api/controllers/PaymentController.php?action=notes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                payment_id: paymentId,
+                notes,
+            }),
+        });
+
+        if (!response.ok || !hasValidNotesResponse(data)) {
+            throw new Error(data.error || 'Unable to save payment notes.');
+        }
+
+        paymentsById[paymentId].notes = data.notes || '';
+        const row = paymentRows.find((payment) => String(payment.id) === String(paymentId));
+        if (row) {
+            row.notes = data.notes || '';
+        }
+
+        return data.notes;
+    };
+
+    const initiatePayment = async (paymentId) => {
+        const { response, data } = await getJson('api/controllers/PaymentController.php?action=initiate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ payment_id: paymentId }),
+        });
+
+        if (response.ok && hasValidInitiateResponse(data)) {
+            window.location.href = data.approval_url;
+            return;
+        }
+
+        throw new Error(data.error || 'Unable to start PayPal Checkout.');
+    };
+
+    const confirmPayment = async () => {
+        const modal = document.getElementById('payConfirmModal');
+        const notesInput = document.getElementById('payConfirmNotes');
+        const submitButton = modal ? modal.querySelector('.pay-confirm-submit') : null;
+        const paymentId = modal ? modal.dataset.paymentId : null;
+
+        if (!modal || !notesInput || !submitButton || !paymentId) {
+            showMessage('Unable to confirm this payment.');
+            return;
+        }
+
+        submitButton.disabled = true;
+        submitButton.textContent = 'Saving...';
+
+        try {
+            await savePaymentNotes(paymentId, notesInput.value);
+            await loadHistory();
+            submitButton.textContent = 'Redirecting...';
+            await initiatePayment(paymentId);
+        } catch (error) {
+            submitButton.disabled = false;
+            submitButton.textContent = 'Continue to PayPal';
+            showMessage(error.message || 'Unable to start PayPal Checkout.');
+        }
+    };
+
     const setNotesEditMode = (isEditing) => {
         const modal = document.getElementById('receiptModal');
         const notesView = document.getElementById('receiptNotesView');
@@ -348,27 +507,18 @@
         saveButton.disabled = true;
         saveButton.textContent = 'Saving...';
 
-        const { response, data } = await getJson('api.php?endpoint=payment/notes', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                payment_id: paymentId,
-                notes: notesInput.value,
-            }),
-        });
-
-        if (response.ok && hasValidNotesResponse(data)) {
-            paymentsById[paymentId].notes = data.notes || '';
+        try {
+            const notes = await savePaymentNotes(paymentId, notesInput.value);
             const notesView = document.getElementById('receiptNotesView');
             if (notesView) {
-                notesView.textContent = paymentsById[paymentId].notes || 'No notes added yet.';
+                notesView.textContent = notes || 'No notes added yet.';
             }
             setNotesEditMode(false);
             await loadHistory();
             await loadPayments();
             showMessage('Receipt notes saved.', 'success');
-        } else {
-            showMessage(data.error || 'Unable to save receipt notes.');
+        } catch (error) {
+            showMessage(error.message || 'Unable to save receipt notes.');
         }
 
         saveButton.disabled = false;
@@ -382,7 +532,7 @@
 
         try {
             setTableLoading(summaryBody, 7, 'Loading payments...');
-            const { response, data } = await getJson('api.php?endpoint=payment/summary');
+            const { response, data } = await getJson('api/controllers/PaymentController.php?action=summary');
 
             if (!response.ok || !hasValidPayments(data)) {
                 setTableError(summaryBody, 7, data.error || 'Unable to load payments.', 'retry-payments');
@@ -410,7 +560,7 @@
 
         try {
             setTableLoading(historyBody, 4, 'Loading history...');
-            const { response, data } = await getJson('api.php?endpoint=payment/history');
+            const { response, data } = await getJson('api/controllers/PaymentController.php?action=history');
 
             if (!response.ok || !hasValidHistory(data)) {
                 setTableError(historyBody, 4, data.error || 'Unable to load payment history.', 'retry-history');
@@ -504,23 +654,7 @@
         const receiptButton = event.target.closest('.receipt-action');
 
         if (payButton) {
-            payButton.disabled = true;
-            payButton.textContent = 'Redirecting...';
-
-            const { response, data } = await getJson('api.php?endpoint=payment/initiate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ payment_id: payButton.dataset.paymentId }),
-            });
-
-            if (response.ok && hasValidInitiateResponse(data)) {
-                window.location.href = data.approval_url;
-                return;
-            }
-
-            showMessage(data.error || 'Unable to start PayPal Checkout.');
-            payButton.disabled = false;
-            payButton.textContent = 'Pay Now';
+            openPayConfirmModal(payButton.dataset.paymentId);
         }
 
         if (event.target.closest('.retry-payments')) {
@@ -533,6 +667,14 @@
 
         if (receiptButton) {
             openReceiptModal(receiptButton.dataset.paymentId);
+        }
+
+        if (event.target.closest('.pay-confirm-submit')) {
+            confirmPayment();
+        }
+
+        if (event.target.closest('.pay-modal-close')) {
+            closePayConfirmModal();
         }
 
         const filterButton = event.target.closest('.payment-filter');
@@ -573,11 +715,16 @@
         if (event.target.id === 'receiptModal') {
             closeReceiptModal();
         }
+
+        if (event.target.id === 'payConfirmModal') {
+            closePayConfirmModal();
+        }
     });
 
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
             closeReceiptModal();
+            closePayConfirmModal();
         }
     });
 

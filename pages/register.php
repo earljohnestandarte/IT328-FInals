@@ -146,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/styles.css?v=profile-photo-1">
 </head>
 
 <body>
@@ -198,10 +198,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
                         <input type="email" class="form-input" readonly value="<?php echo htmlspecialchars($googlePrefill['email_address']); ?>">
                     </div>
 
-                    <?php if (!empty($googlePrefill['image_url'])): ?>
+                    <?php if (!empty($googlePrefill['image_url']) && filter_var($googlePrefill['image_url'], FILTER_VALIDATE_URL)): ?>
                         <div class="form-group">
                             <label class="form-label">Google Profile Image</label>
-                            <img src="<?php echo htmlspecialchars($googlePrefill['image_url']); ?>" alt="Profile" style="max-width: 100px; max-height: 100px; border-radius: 6px;">
+                            <div class="google-photo-preview">
+                                <div class="profile-photo-fallback">
+                                    <?php echo htmlspecialchars(strtoupper(substr($googlePrefill['first_name'] ?? 'U', 0, 1) . substr($googlePrefill['last_name'] ?? '', 0, 1))); ?>
+                                </div>
+                                <img
+                                    src="<?php echo htmlspecialchars($googlePrefill['image_url'], ENT_QUOTES, 'UTF-8'); ?>"
+                                    alt="Google profile photo"
+                                    class="profile-photo-img"
+                                    referrerpolicy="no-referrer"
+                                    loading="lazy"
+                                    decoding="async"
+                                    onerror="this.style.display='none';">
+                            </div>
                         </div>
                     <?php endif; ?>
                 <?php else: ?>
@@ -239,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['google_register'])) {
                 <div class="form-group">
                     <label for="sex" class="form-label">Sex</label>
                     <select id="sex" name="sex" class="form-input">
-                        <option value="">Select</option>
+                        <option value="" disabled selected hidden>Select</option>
                         <option value="M" <?php echo ($_POST['sex'] ?? '') === 'M' ? 'selected' : ''; ?>>Male</option>
                         <option value="F" <?php echo ($_POST['sex'] ?? '') === 'F' ? 'selected' : ''; ?>>Female</option>
                     </select>

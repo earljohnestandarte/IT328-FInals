@@ -18,13 +18,7 @@ $success = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $requiredFields = [
         'first_name' => 'First name',
-        'last_name' => 'Last name',
-        'contact_number' => 'Contact number',
-        'nickname' => 'Nickname',
-        'sex' => 'Sex',
-        'birth_date' => 'Birth date',
-        'birth_place' => 'Birth place',
-        'address' => 'Address'
+        'last_name' => 'Last name'
     ];
 
     foreach ($requiredFields as $field => $label) {
@@ -48,12 +42,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'first_name' => trim($_POST['first_name']),
             'last_name' => trim($_POST['last_name']),
             'password' => $newPassword,
-            'contact_number' => trim($_POST['contact_number']),
-            'nickname' => trim($_POST['nickname']),
-            'sex' => $_POST['sex'],
-            'birth_date' => $_POST['birth_date'],
-            'birth_place' => trim($_POST['birth_place']),
-            'address' => trim($_POST['address'])
+            'contact_number' => trim($_POST['contact_number'] ?? '') ?: null,
+            'nickname' => trim($_POST['nickname'] ?? '') ?: null,
+            'sex' => trim($_POST['sex'] ?? '') ?: null,
+            'birth_date' => !empty($_POST['birth_date']) ? $_POST['birth_date'] : null,
+            'birth_place' => trim($_POST['birth_place'] ?? '') ?: null,
+            'address' => trim($_POST['address'] ?? '') ?: null
         ]));
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
 
@@ -104,7 +98,7 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./assets/css/styles.css?v=receipt-notes-3">
+    <link rel="stylesheet" href="./assets/css/styles.css?v=profile-photo-1">
 </head>
 
 <body>
@@ -182,9 +176,19 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
             <?php if ($user): ?>
                 <h2 style="margin-top: 0; margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 600;">Your Profile</h2>
 
-                <?php if (!empty($user['image_url'])): ?>
-                    <div style="margin-bottom: 1.5rem; text-align: center;">
-                        <img src="<?php echo htmlspecialchars($user['image_url']); ?>" alt="Profile" style="max-width: 150px; max-height: 150px; border-radius: 50%; border: 3px solid #e5e7eb;">
+                <?php if (!empty($user['image_url']) && filter_var($user['image_url'], FILTER_VALIDATE_URL)): ?>
+                    <div class="profile-photo-wrap">
+                        <div class="profile-photo-fallback">
+                            <?php echo htmlspecialchars(strtoupper(substr($user['first_name'] ?? 'U', 0, 1) . substr($user['last_name'] ?? '', 0, 1))); ?>
+                        </div>
+                        <img
+                            src="<?php echo htmlspecialchars($user['image_url'], ENT_QUOTES, 'UTF-8'); ?>"
+                            alt="Profile photo"
+                            class="profile-photo-img"
+                            referrerpolicy="no-referrer"
+                            loading="lazy"
+                            decoding="async"
+                            onerror="this.style.display='none';">
                     </div>
                 <?php endif; ?>
 
@@ -212,18 +216,18 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
 
                     <div class="form-group">
                         <label for="contact_number" class="form-label">Contact Number</label>
-                        <input type="text" id="contact_number" name="contact_number" class="form-input" required value="<?php echo htmlspecialchars($user['contact_number'] ?? ''); ?>">
+                        <input type="text" id="contact_number" name="contact_number" class="form-input" value="<?php echo htmlspecialchars($user['contact_number'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="nickname" class="form-label">Nickname</label>
-                        <input type="text" id="nickname" name="nickname" class="form-input" required value="<?php echo htmlspecialchars($user['nickname'] ?? ''); ?>">
+                        <input type="text" id="nickname" name="nickname" class="form-input" value="<?php echo htmlspecialchars($user['nickname'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="sex" class="form-label">Sex</label>
-                        <select id="sex" name="sex" class="form-input" required>
-                            <option value="">Select</option>
+                        <select id="sex" name="sex" class="form-input">
+                            <option value="" disabled selected hidden>Select</option>
                             <option value="M" <?php echo ($user['sex'] ?? '') === 'M' ? 'selected' : ''; ?>>Male</option>
                             <option value="F" <?php echo ($user['sex'] ?? '') === 'F' ? 'selected' : ''; ?>>Female</option>
                         </select>
@@ -231,17 +235,17 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
 
                     <div class="form-group">
                         <label for="birth_date" class="form-label">Birth Date</label>
-                        <input type="date" id="birth_date" name="birth_date" class="form-input" required value="<?php echo htmlspecialchars($user['birth_date'] ?? ''); ?>">
+                        <input type="date" id="birth_date" name="birth_date" class="form-input" value="<?php echo htmlspecialchars($user['birth_date'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="birth_place" class="form-label">Birth Place</label>
-                        <input type="text" id="birth_place" name="birth_place" class="form-input" required value="<?php echo htmlspecialchars($user['birth_place'] ?? ''); ?>">
+                        <input type="text" id="birth_place" name="birth_place" class="form-input" value="<?php echo htmlspecialchars($user['birth_place'] ?? ''); ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="address" class="form-label">Address</label>
-                        <textarea id="address" name="address" class="form-input" rows="3" required><?php echo htmlspecialchars($user['address'] ?? ''); ?></textarea>
+                        <textarea id="address" name="address" class="form-input" rows="3"><?php echo htmlspecialchars($user['address'] ?? ''); ?></textarea>
                     </div>
 
                     <div class="form-group">
@@ -263,8 +267,8 @@ if ($httpCode === 200 && isset($result['status']) && $result['status'] === 'succ
     </div>
 
     <script src="./assets/js/app.js"></script>
-    <script src="./assets/js/api-client.js?v=1"></script>
-    <script src="./assets/js/payment.js?v=retry-validation-1"></script>
+    <script src="./assets/js/api-client.js?v=modular-1"></script>
+    <script src="./assets/js/payment.js?v=notes-display-1"></script>
 </body>
 
 </html>

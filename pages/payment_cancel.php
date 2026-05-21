@@ -15,7 +15,7 @@ if ($paymentId) {
     $sessionId = session_id();
     session_write_close();
 
-    $ch = curl_init('http://localhost/IT328/OAuth/api.php?endpoint=payment/fail');
+    $ch = curl_init('http://localhost/IT328/OAuth/api/controllers/PaymentController.php?action=fail');
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([

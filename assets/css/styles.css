@@ -817,6 +817,54 @@ button.receipt-modal-close {
   flex-shrink: 0;
 }
 
+.profile-photo-wrap,
+.google-photo-preview {
+  position: relative;
+  width: 150px;
+  height: 150px;
+  margin: 0 auto 1.5rem;
+  border-radius: 50%;
+  border: 3px solid #e5e7eb;
+  overflow: hidden;
+  background: var(--color-gray-100);
+}
+
+.google-photo-preview {
+  width: 100px;
+  height: 100px;
+  margin: 0;
+  border-radius: 8px;
+}
+
+.profile-photo-img,
+.profile-photo-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.profile-photo-img {
+  display: block;
+  object-fit: cover;
+  z-index: 2;
+}
+
+.profile-photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-black);
+  font-size: 2rem;
+  font-weight: 700;
+  background: var(--color-gray-200);
+  z-index: 1;
+}
+
+.google-photo-preview .profile-photo-fallback {
+  font-size: 1.3rem;
+}
+
 .profile-info {
   flex: 1;
   min-width: 0;

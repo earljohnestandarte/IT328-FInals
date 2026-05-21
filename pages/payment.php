@@ -23,7 +23,7 @@ unset($_SESSION['paypal_error']);
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./assets/css/styles.css?v=receipt-notes-3">
+    <link rel="stylesheet" href="./assets/css/styles.css?v=modular-1">
 </head>
 
 <body>
@@ -96,8 +96,8 @@ unset($_SESSION['paypal_error']);
     </div>
 
     <script src="./assets/js/app.js"></script>
-    <script src="./assets/js/api-client.js?v=1"></script>
-    <script src="./assets/js/payment.js?v=retry-validation-1"></script>
+    <script src="./assets/js/api-client.js?v=modular-1"></script>
+    <script src="./assets/js/payment.js?v=notes-display-1"></script>
 </body>
 
 </html>
